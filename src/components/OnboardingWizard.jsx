@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { faHexagonNodes } from "@fortawesome/free-solid-svg-icons";
 import LegalLinks from "./LegalLinks";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   getSolidDataset,
   getThing,
@@ -26,19 +26,14 @@ import {
   overwriteFile,
 } from "@inrupt/solid-client";
 import { FOAF, VCARD, LDP } from "@inrupt/vocab-common-rdf";
-import {
-  faFlask,
-  faHexagonNodes,
-  faSitemap,
-} from "@fortawesome/free-solid-svg-icons";
+import { currentProjectCatalog } from "../projectCatalogs";
+import { useI18n } from "../i18n";
 import session from "../solidSession";
 import {
   buildDefaultPrivateRegistry,
   ensureCatalogStructure,
   ensurePrivateRegistryContainer,
   loadRegistryConfig,
-  loadRegistryMembersFromContainer,
-  REGISTRY_PRESETS,
   resolveCatalogUrl,
   saveRegistryConfig,
   SDP_CATALOG,
@@ -53,10 +48,6 @@ import ContentLoadingState from "./ContentLoadingState";
 import "./OnboardingWizard.css";
 
 const VCARD_TYPE = "http://www.w3.org/2006/vcard/ns#type";
-
-const REGISTRY_ICON_MAP = {
-  flask: faFlask,
-};
 
 const guessContentType = (filename, fallback = "application/octet-stream") => {
   const ext = filename.split(".").pop()?.toLowerCase();
@@ -131,9 +122,10 @@ export default function OnboardingWizard({
   const [catalogAcknowledged, setCatalogAcknowledged] = useState(false);
   const [registryMode, setRegistryMode] = useState("private");
   const [registrySelections, setRegistrySelections] = useState([]);
-  const [researchRegistryAcknowledged, setResearchRegistryAcknowledged] = useState(false);
+  const { t } = useI18n();
+  const currentProject = currentProjectCatalog();
+  const [participation, setParticipation] = useState(null);
   const [privateRegistryUrl, setPrivateRegistryUrl] = useState("");
-  const [privateRegistryAcknowledged, setPrivateRegistryAcknowledged] = useState(false);
   const [statisticsAcknowledged, setStatisticsAcknowledged] = useState(false);
 
   const steps = useMemo(
@@ -149,16 +141,16 @@ export default function OnboardingWizard({
   const emailsComplete = normalizeEmails(emails).length > 0;
   const statisticsEnabled = Boolean(statisticsConfig?.enabled);
   const defaultPrivateRegistry = buildDefaultPrivateRegistry(webId);
-  const registrySelectionsComplete = registrySelections.length > 0;
-  const getRegistryConfig = () => ({
-    mode: registryMode === "private" ? "private" : "research",
-    registries: registrySelections,
-    privateRegistry: privateRegistryUrl || defaultPrivateRegistry,
-  });
-  const toggleRegistrySelection = (url) => {
-    setRegistrySelections((prev) =>
-      prev.includes(url) ? prev.filter((item) => item !== url) : [...prev, url]
-    );
+  const alreadyJoined = registryMode === "research" && registrySelections.includes(currentProject?.url);
+  const getRegistryConfig = async () => {
+    const prior = await loadRegistryConfig(webId, session.fetch, { strict: true });
+    const join = participation === "join" && currentProject;
+    const selected = prior.mode === "research" ? prior.registries.map(url => url.replace(/\/+$/, "")) : [];
+    return {
+      mode: join || selected.length ? "research" : "private",
+      registries: join ? [...new Set([...selected, currentProject.url])] : prior.registries,
+      privateRegistry: prior.privateRegistry || privateRegistryUrl || defaultPrivateRegistry,
+    };
   };
   const loadProfile = async () => {
     if (!webId) return;
@@ -243,23 +235,11 @@ export default function OnboardingWizard({
           ? registryConfig.mode
           : "private";
       setRegistryMode(nextMode || "private");
-      setRegistrySelections(registryConfig.registries || []);
+      setRegistrySelections((registryConfig.registries || []).map(url => url.replace(/\/+$/, "")));
       const resolvedPrivateRegistry =
         registryConfig.privateRegistry || buildDefaultPrivateRegistry(webId);
       setPrivateRegistryUrl(resolvedPrivateRegistry);
-      const hasPrivateRegistryContainer = await containerExists(resolvedPrivateRegistry);
-      let hasResearchRegistryMembership = false;
-      if ((registryConfig.registries || []).length) {
-        const membershipChecks = await Promise.all(
-          (registryConfig.registries || []).map(async (registryUrl) => {
-            const members = await loadRegistryMembersFromContainer(registryUrl, session.fetch);
-            return members.includes(webId);
-          })
-        );
-        hasResearchRegistryMembership = membershipChecks.some(Boolean);
-      }
-      setResearchRegistryAcknowledged(hasResearchRegistryMembership);
-      setPrivateRegistryAcknowledged(hasPrivateRegistryContainer);
+      setParticipation(null);
 
       const missingBasics = !nm;
       const missingEmail = allEmails.length === 0;
@@ -475,7 +455,7 @@ export default function OnboardingWizard({
   const configureCatalog = async () => {
     if (!webId) return;
     const title = name ? `${name}'s Catalog` : "Solid Dataspace Catalog";
-    const registryConfig = getRegistryConfig();
+    const registryConfig = await getRegistryConfig();
     await saveRegistryConfig(webId, session.fetch, registryConfig);
     await ensurePrivateRegistryContainer(
       webId,
@@ -714,92 +694,17 @@ export default function OnboardingWizard({
               </label>
             </div>
 
-            <div className="onboarding-inbox" style={{ marginTop: 18 }}>
-              <div className="onboarding-inbox__label">Registry Mode</div>
-              <div className="onboarding-inbox__hint">
-                Choose whether you want to participate in a research registry or keep a private
-                registry inside your pod.
-              </div>
-              <div className="onboarding-toggle" style={{ marginTop: 10 }}>
-                <button
-                  type="button"
-                  className={`onboarding-toggleBtn ${registryMode === "research" ? "active" : ""}`}
-                  onClick={() => setRegistryMode("research")}
-                >
-                  Research project
-                </button>
-                <button
-                  type="button"
-                  className={`onboarding-toggleBtn ${registryMode === "private" ? "active" : ""}`}
-                  onClick={() => setRegistryMode("private")}
-                >
-                  Private use
-                </button>
-              </div>
-            </div>
-
-            {registryMode === "research" && (
-              <div className="onboarding-inbox" style={{ marginTop: 18 }}>
-                <div className="onboarding-inbox__label">Research registries</div>
-                <div className="onboarding-registryGrid">
-                  {REGISTRY_PRESETS.map((preset) => {
-                    const selected = registrySelections.includes(preset.url);
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className={`onboarding-registryCard ${selected ? "selected" : ""}`}
-                        onClick={() => toggleRegistrySelection(preset.url)}
-                        aria-pressed={selected}
-                        title={preset.label}
-                      >
-                        <div className="onboarding-registryImage">
-                          {preset.logo ? (
-                            <img src={preset.logo} alt={preset.label} loading="lazy" />
-                          ) : (
-                            <FontAwesomeIcon
-                              icon={REGISTRY_ICON_MAP[preset.icon] || faSitemap}
-                              className="onboarding-registryIcon"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </div>
-                        <span className="onboarding-registryCheck" aria-hidden="true">&#10003;</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="onboarding-inbox__hint">Select at least one registry.</div>
-                <label className="onboarding-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={researchRegistryAcknowledged}
-                    onChange={(e) => setResearchRegistryAcknowledged(e.target.checked)}
-                  />
-                  <span>
-                    I understand that finishing will register me in the selected registries.
-                  </span>
-                </label>
-              </div>
-            )}
-            <div className="onboarding-inbox" style={{ marginTop: 18 }}>
-              <div className="onboarding-inbox__label">Private Registry</div>
-              <div className="onboarding-inbox__value">
-                {privateRegistryUrl || defaultPrivateRegistry}
-              </div>
-              <div className="onboarding-inbox__hint">
-                The private registry will always be created in your pod root under{" "}
-                <code>registry/</code>.
-              </div>
-              <label className="onboarding-checkbox">
-                <input
-                  type="checkbox"
-                  checked={privateRegistryAcknowledged}
-                  onChange={(e) => setPrivateRegistryAcknowledged(e.target.checked)}
-                />
-                <span>I understand that finishing will create and configure my registry.</span>
-              </label>
-            </div>
+            {currentProject && <div className="onboarding-inbox" style={{ marginTop: 18 }}>
+              <div className="onboarding-inbox__label">{alreadyJoined
+                ? t("Your pod already participates in {project}.").replace("{project}", currentProject.label)
+                : t("Should your pod be discoverable in the {project} catalog?").replace("{project}", currentProject.label)}</div>
+              {!alreadyJoined && <div className="onboarding-toggle" role="group" aria-label={t("Project participation")}>
+                {[["join", "Yes, participate"], ["later", "Decide later"]].map(([key, label]) =>
+                  <button key={key} type="button" className={"onboarding-toggleBtn " + (participation === key ? "active" : "")}
+                    aria-pressed={participation === key} onClick={() => setParticipation(key)}>{t(label)}</button>)}
+              </div>}
+              <div className="onboarding-inbox__hint">{t("You can change your projects in the Profile Manager. Your files keep their existing access permissions.")}</div>
+            </div>}
 
             {statisticsEnabled && (
               <div className="onboarding-inbox" style={{ marginTop: 18 }}>
@@ -853,10 +758,8 @@ export default function OnboardingWizard({
               (step === 3 &&
                 (!inboxAcknowledged ||
                   !catalogAcknowledged ||
-                  !privateRegistryAcknowledged ||
-                  (statisticsEnabled && !statisticsAcknowledged) ||
-                  (registryMode === "research" &&
-                    (!researchRegistryAcknowledged || !registrySelectionsComplete))))
+                  (currentProject && !alreadyJoined && !participation) ||
+                  (statisticsEnabled && !statisticsAcknowledged)))
             }
           >
             {saving ? "Saving..." : step === 3 ? "Finish" : "Next"}

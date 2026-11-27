@@ -179,7 +179,7 @@ const registryConfigFromProfile = (profileThing, webId) => ({
     buildDefaultPrivateRegistry(webId),
 });
 
-export const loadRegistryConfig = async (webId, fetch) => {
+export const loadRegistryConfig = async (webId, fetch, { strict = false } = {}) => {
   if (!webId || !fetch) {
     return { mode: "research", registries: [], privateRegistry: "" };
   }
@@ -189,6 +189,7 @@ export const loadRegistryConfig = async (webId, fetch) => {
     const profileThing = getThing(profileDataset, webId);
     return registryConfigFromProfile(profileThing, webId);
   } catch (err) {
+    if (strict) throw err;
     console.warn("Failed to load registry config from profile:", err);
     return {
       mode: "research",

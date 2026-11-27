@@ -35,7 +35,7 @@ import ContentLoadingState from "./ContentLoadingState";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faUserCircle, faPen, faPlus, faTrash,
-  faEnvelope, faInbox, faBookOpen, faSitemap, faFlask, faDatabase,
+  faEnvelope, faInbox, faBookOpen, faSitemap, faDatabase,
   faKey, faEye, faEyeSlash, faGlobe
 } from "@fortawesome/free-solid-svg-icons";
 import {
@@ -44,7 +44,6 @@ import {
   ensurePrivateRegistryContainer,
   loadRegistryConfig,
   loadRegistryMembersFromContainer,
-  REGISTRY_PRESETS,
   resolveCatalogUrl,
   resetCatalog,
   saveRegistryConfig,
@@ -52,14 +51,12 @@ import {
 } from "../solidCatalog";
 import { loadCredentialToken } from "../solidCredentialToken";
 import { LanguageSelect, useI18n } from "../i18n";
-import { ensurePodStorageLink } from "../solidStorage";
+import { projectCatalogs, catalogLink } from "../projectCatalogs";
+import { ensurePodStorageLink, PIM_STORAGE } from "../solidStorage";
 import "./LanguageSelect.css";
 
 const VCARD_TYPE = "http://www.w3.org/2006/vcard/ns#type";
 const DATASPACE_TOKEN_NAME = "solid-dataspace";
-const REGISTRY_ICON_MAP = {
-  flask: faFlask,
-};
 
 function guessContentType(filename, fallback = "application/octet-stream") {
   const ext = filename.split(".").pop()?.toLowerCase();
@@ -195,8 +192,12 @@ export default function Profile({ webId }) {
   const [catalogConfiguring, setCatalogConfiguring] = useState(false);
   const [catalogResetting, setCatalogResetting] = useState(false);
   const [showCatalogResetConfirm, setShowCatalogResetConfirm] = useState(false);
-  const [registryMode, setRegistryMode] = useState("research");
+  const [podAddress, setPodAddress] = useState("");
+  const [savedProjects, setSavedProjects] = useState([]);
+  const [privateMembersEdited, setPrivateMembersEdited] = useState(false);
   const [registrySelections, setRegistrySelections] = useState([]);
+  const registryMode = registrySelections.length ? "research" : "private";
+  const projects = projectCatalogs([...savedProjects, ...registrySelections]);
   const [privateRegistryUrl, setPrivateRegistryUrl] = useState("");
   const [privateRegistryMembers, setPrivateRegistryMembers] = useState([]);
   const [credentialToken, setCredentialToken] = useState(null);
@@ -239,6 +240,7 @@ export default function Profile({ webId }) {
   });
 
   const addPrivateRegistryMember = () => {
+    setPrivateMembersEdited(true);
     setPrivateRegistryMembers((prev) => [
       ...prev,
       { id: `member-${Date.now()}-${prev.length}`, value: "" },
@@ -246,12 +248,14 @@ export default function Profile({ webId }) {
   };
 
   const updatePrivateRegistryMember = (id, value) => {
+    setPrivateMembersEdited(true);
     setPrivateRegistryMembers((prev) =>
       prev.map((item) => (item.id === id ? { ...item, value } : item))
     );
   };
 
   const removePrivateRegistryMember = (id) => {
+    setPrivateMembersEdited(true);
     setPrivateRegistryMembers((prev) => prev.filter((item) => item.id !== id));
   };
 
@@ -317,8 +321,11 @@ export default function Profile({ webId }) {
         const resolvedCatalog = await resolveCatalogUrl(webId, session.fetch);
         setCatalogUrl(resolvedCatalog || "");
         const registryConfig = await loadRegistryConfig(webId, session.fetch);
-        setRegistryMode(registryConfig.mode);
-        setRegistrySelections(registryConfig.registries || []);
+        const memberships = registryConfig.mode === "private" ? [] : (registryConfig.registries || []).map(url => url.replace(/\/+$/, ""));
+        setPodAddress(getUrlAll(me, PIM_STORAGE)[0] || getPodRoot(webId));
+        setSavedProjects(memberships);
+        setRegistrySelections(memberships);
+        setPrivateMembersEdited(false);
         setPrivateRegistryUrl(
           registryConfig.privateRegistry || buildDefaultPrivateRegistry(webId)
         );
@@ -472,7 +479,7 @@ export default function Profile({ webId }) {
         session.fetch,
         nextRegistryConfig.privateRegistry
       );
-      if (nextRegistryConfig.mode === "private") {
+      if (nextRegistryConfig.mode === "private" && privateMembersEdited) {
         const members = privateRegistryMembers
           .map((item) => (item.value || "").trim())
           .filter(Boolean);
@@ -482,6 +489,8 @@ export default function Profile({ webId }) {
           allowCreate: true,
         });
       }
+      setSavedProjects(nextRegistryConfig.registries);
+      setPrivateMembersEdited(false);
       showAlert("Profile saved.");
     } catch (err) {
       console.error("Saving failed:", err);
@@ -589,6 +598,7 @@ export default function Profile({ webId }) {
       const title = name ? `${name}'s Catalog` : "Solid Dataspace Catalog";
       const registryConfig = getRegistryConfig();
       await saveRegistryConfig(webId, session.fetch, registryConfig);
+      setSavedProjects(registryConfig.registries);
       await ensurePrivateRegistryContainer(
         webId,
         session.fetch,
@@ -615,6 +625,7 @@ export default function Profile({ webId }) {
       const title = name ? `${name}'s Catalog` : "Solid Dataspace Catalog";
       const registryConfig = getRegistryConfig();
       await saveRegistryConfig(webId, session.fetch, registryConfig);
+      setSavedProjects(registryConfig.registries);
       await ensurePrivateRegistryContainer(
         webId,
         session.fetch,
@@ -926,63 +937,30 @@ export default function Profile({ webId }) {
         <div className="pf-card__head">
           <div className="pf-card__title">
             <FontAwesomeIcon icon={faSitemap} className="pf-card__titleIcon" />
-            <span>Registry</span>
+            <span>{t("Project catalogs")}</span>
           </div>
         </div>
         <div className="pf-card__body">
-          <div className="pf-toggle">
-            <button
-              type="button"
-              className={`pf-toggleBtn ${registryMode === "research" ? "active" : ""}`}
-              onClick={() => setRegistryMode("research")}
-              disabled={registryBusy}
-            >
-              Research project
-            </button>
-            <button
-              type="button"
-              className={`pf-toggleBtn ${registryMode === "private" ? "active" : ""}`}
-              onClick={() => setRegistryMode("private")}
-              disabled={registryBusy}
-            >
-              Private use
-            </button>
-          </div>
-
-          {registryMode === "research" ? (
-            <>
-              <div className="pf-registryGrid">
-                {REGISTRY_PRESETS.map((preset) => {
-                  const selected = registrySelections.includes(preset.url);
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      className={`pf-registryCard ${selected ? "selected" : ""}`}
-                      onClick={() => toggleRegistrySelection(preset.url)}
-                      disabled={registryBusy}
-                      aria-pressed={selected}
-                      title={preset.label}
-                    >
-                      <div className="pf-registryImage">
-                        {preset.logo ? (
-                          <img src={preset.logo} alt={preset.label} loading="lazy" />
-                        ) : (
-                          <FontAwesomeIcon
-                            icon={REGISTRY_ICON_MAP[preset.icon] || faSitemap}
-                            className="pf-registryIcon"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                      <span className="pf-registryCheck" aria-hidden="true">✓</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="pf-muted">Select one or more registries.</div>
-            </>
-          ) : (
+          <RO label={t("Pod address")} value={podAddress} />
+          <fieldset className="pf-projects">
+            <legend>{t("Where should people be able to find your pod’s datasets?")}</legend>
+            <p className="pf-muted">{t("Choose the projects that can list your dataset descriptions. File access stays as configured in your pod.")}</p>
+            {projects.filter(p => p.id !== "test" || savedProjects.includes(p.url) || registrySelections.includes(p.url)).map(project => {
+              const link = catalogLink(project);
+              return <div className="pf-projectRow" key={project.url}>
+                <label><input type="checkbox" title={project.label} checked={registrySelections.includes(project.url)}
+                  disabled={registryBusy} onChange={() => toggleRegistrySelection(project.url)} />
+                  <span>{project.label}</span></label>
+                {link && <a href={link} target="_blank" rel="noreferrer"
+                  aria-label={t("Open catalog") + " (" + project.label + ")"}>{t("Open catalog")}</a>}
+              </div>;
+            })}
+          </fieldset>
+          <p className="pf-projectStatus" role="status">{savedProjects.length
+            ? t("Your pod participates in {projects}.").replace("{projects}", projects.filter(p => savedProjects.includes(p.url)).map(p => p.label).join(", "))
+            : t("Your pod has no project memberships.")}</p>
+          {registryMode === "private" && (
+            <details><summary>{t("Personal registry settings")}</summary>
             <div className="pf-privateRegistry">
               <div className="pf-label">Registry URL</div>
               <input
@@ -1025,6 +1003,7 @@ export default function Profile({ webId }) {
                 </div>
               </div>
             </div>
+            </details>
           )}
         </div>
       </div>

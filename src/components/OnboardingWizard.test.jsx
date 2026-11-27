@@ -52,7 +52,7 @@ jest.mock("../solidCatalog", () => ({
     privateRegistry: "https://pod.example/alice/registry/",
   })),
   loadRegistryMembersFromContainer: jest.fn(async () => []),
-  REGISTRY_PRESETS: [],
+  REGISTRY_PRESETS: [{ id: "stadt-wuppertal", label: "Gesundes Tal", url: "https://registry.example/public" }],
   resolveCatalogUrl: jest.fn(async () =>
     "https://pod.example/alice/catalog/cat.ttl#it"
   ),
@@ -103,6 +103,7 @@ describe("OnboardingWizard shared Dataspace setup", () => {
     solidClient.createAclFromFallbackAcl.mockReturnValue({});
     solidClient.setPublicResourceAccess.mockImplementation((acl) => acl);
     solidClient.saveAclFor.mockResolvedValue({});
+    window.__APP_CONFIG__ = { catalog: { defaultRegistry: "https://registry.example/public" } };
     const solidCatalog = jest.requireMock("../solidCatalog");
     solidCatalog.loadRegistryConfig.mockResolvedValue({
       mode: "private",
@@ -188,6 +189,8 @@ describe("OnboardingWizard shared Dataspace setup", () => {
     expect(screen.queryByText("Usage Statistics")).not.toBeInTheDocument();
 
     const finish = screen.getByRole("button", { name: "Finish" });
+    expect(finish).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Decide later" }));
     expect(finish).toBeEnabled();
     fireEvent.click(finish);
     await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
@@ -239,11 +242,7 @@ describe("OnboardingWizard shared Dataspace setup", () => {
       fireEvent.click(await screen.findByRole("checkbox", {
         name: /I agree that finishing will create and update my usage statistics/i,
       }));
-      if (mode === "research") {
-        fireEvent.click(screen.getByRole("checkbox", {
-          name: "I understand that finishing will register me in the selected registries.",
-        }));
-      }
+      if (mode === "private") fireEvent.click(screen.getByRole("button", { name: "Decide later" }));
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));
 
       await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
@@ -281,6 +280,7 @@ describe("OnboardingWizard shared Dataspace setup", () => {
     expect(consent).not.toBeChecked();
     expect(finish).toBeDisabled();
 
+    fireEvent.click(screen.getByRole("button", { name: "Yes, participate" }));
     fireEvent.click(consent);
     expect(finish).toBeEnabled();
     fireEvent.click(finish);

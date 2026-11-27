@@ -18,6 +18,21 @@ export const PROFILE_LANGUAGE_PREDICATE =
   "https://w3id.org/solid-dataspace-manager#preferredLanguage";
 
 const enToDe = {
+  "Project catalogs": "Projektkataloge",
+  "Pod address": "Pod-Adresse",
+  "Where should people be able to find your pod’s datasets?": "In welchen Projektkatalogen soll dein Pod auffindbar sein?",
+  "Choose the projects that can list your dataset descriptions. File access stays as configured in your pod.": "Wähle, wo deine Datensatzbeschreibungen gefunden werden können. Für die Dateien gelten weiterhin die Freigaben in deinem Pod.",
+  "Open catalog": "Katalog öffnen",
+  "Your pod participates in {projects}.": "Dein Pod nimmt an folgenden Projekten teil: {projects}.",
+  "Your pod has no project memberships.": "Dein Pod nimmt an keinem Projekt teil.",
+  "Personal registry settings": "Persönliche Registry verwalten",
+  "Your pod already participates in {project}.": "Dein Pod nimmt bereits am Projekt {project} teil.",
+  "Should your pod be discoverable in the {project} catalog?": "Soll dein Pod im Katalog {project} auffindbar sein?",
+  "Project participation": "Projektteilnahme",
+  "Yes, participate": "Ja, teilnehmen",
+  "Decide later": "Später entscheiden",
+  "You can change your projects in the Profile Manager. Your files keep their existing access permissions.": "Du kannst deine Projekte im Profile Manager ändern. Deine Dateien behalten ihre bisherigen Freigaben.",
+
   "Delivery of this older decision was not recorded.": "Die Zustellung dieser älteren Entscheidung wurde nicht protokolliert.",
   "Checking request status...": "Anfragestatus wird geprüft...",
   "Request pending": "Anfrage ausstehend",

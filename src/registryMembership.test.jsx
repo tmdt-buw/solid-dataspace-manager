@@ -245,3 +245,18 @@ test("profile operations preserve changes made after the form loaded", async () 
   await saveProfile();
   expect(pod.documents.get(PROFILE_URL).getObjects(namedNode(WEB_ID), predicate, null)).toHaveLength(1);
 });
+
+test("leaving a project through the profile only changes the signed-in user's membership", async () => {
+  const pod = createPod([A, B]);
+  const other = "https://pod.example/bob/profile/card#me";
+  pod.addMember(B, other);
+  render(<Profile webId={WEB_ID} />);
+  const dace = await screen.findByTitle("DACE");
+  expect(dace).toBeChecked();
+  fireEvent.click(dace);
+  await saveProfile();
+  expect(pod.members(B)).toEqual([other]);
+  expect(pod.members(A)).toEqual([WEB_ID]);
+  expect(screen.getByText(/Your pod participates in Stadt Wuppertal/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open catalog (DACE)" })).toHaveAttribute("href", "https://solid-dataspace-dace.tmdt.info/catalog/");
+});
