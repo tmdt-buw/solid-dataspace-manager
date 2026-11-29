@@ -17,7 +17,7 @@ export const externalLinks = [
     slug: "urban-data-explorer",
     title: "Urban Data Explorer",
     url: "/urban-data-explorer/",
-    version: "0.3.25",
+    version: "0.3.26",
     hideOpenButton: true,
   },
   {
