@@ -1,6 +1,7 @@
 import { createSessionRecovery } from "./sessionRecovery";
 import { getEnabledProviders } from "./config/runtimeConfig";
 import { Session } from "@inrupt/solid-client-authn-browser";
+import { createTabSolidSession } from "./tabSolidSession";
 
 const STORAGE_PREFIX = "solid-dataspace-manager:";
 const storageKey = (key) => `${STORAGE_PREFIX}${key}`;
@@ -22,7 +23,7 @@ const sessionStorageWrapper = {
   },
 };
 
-const session = new Session(
+const sdkSession = new Session(
   {
     secureStorage: sessionStorageWrapper,
     insecureStorage: sessionStorageWrapper,
@@ -31,6 +32,7 @@ const session = new Session(
 );
 
 const recoveryStorage = (() => { try { return window.sessionStorage; } catch { return undefined; } })();
+const session = createTabSolidSession(sdkSession, recoveryStorage);
 
 export const sessionRecovery = createSessionRecovery(session, {
   storage: recoveryStorage,

@@ -1,6 +1,6 @@
 {
   "name": "pod_browser",
-  "version": "0.4.34",
+  "version": "0.4.35",
   "license": "Apache-2.0",
   "private": true,
   "dependencies": {
@@ -13,9 +13,9 @@
     "@fortawesome/react-fontawesome": "^0.2.3",
     "@hoelk-f/semantic-data-catalog": "0.9.2",
     "@hoelk-f/solid-data-manager": "0.4.36",
-    "@hoelk-f/solid-health-app": "0.1.31",
+    "@hoelk-f/solid-health-app": "0.1.32",
     "@hoelk-f/solid-health-questionnaire": "0.1.13",
-    "@hoelk-f/city-tours": "0.1.44",
+    "@hoelk-f/city-tours": "0.1.45",
     "@inrupt/solid-client": "^2.1.2",
     "@inrupt/solid-client-authn-browser": "5.0.3",
     "@inrupt/vocab-common-rdf": "^1.0.5",
@@ -35,7 +35,10 @@
     "three": "^0.184.0",
     "uuid": "^11.1.0",
     "vis-network": "^9.1.9",
-    "web-vitals": "^2.1.4"
+    "web-vitals": "^2.1.4",
+    "@inrupt/solid-client-authn-core": "5.0.3",
+    "events": "3.3.0",
+    "oidc-client-ts": "3.5.0"
   },
   "scripts": {
     "prestart": "node scripts/build-legal-pages.cjs && node scripts/write-runtime-config.js",

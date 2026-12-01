@@ -17,14 +17,14 @@ export const externalLinks = [
     slug: "urban-data-explorer",
     title: "Urban Data Explorer",
     url: "/urban-data-explorer/",
-    version: "0.3.26",
+    version: "0.3.27",
     hideOpenButton: true,
   },
   {
     slug: "solid-health-app",
     title: "Health App",
     url: "/solid-health-app/",
-    version: "0.1.31",
+    version: "0.1.32",
     hideOpenButton: true,
   },
 ];

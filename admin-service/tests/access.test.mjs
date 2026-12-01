@@ -21,7 +21,11 @@ async function fixture(t, options = {}) {
   const upstream = http.createServer(async (req, res) => {
     let body = ""; for await (const c of req) body += c;
     forwarded.push({ path: req.url, headers: req.headers, body });
-    res.writeHead(200, { "Content-Type": "application/json" }); res.end('{"ok":true}');
+    res.writeHead(options.upstreamStatus ?? 200, {
+    "Content-Type": "application/json",
+    ...(options.upstreamHeaders ?? {})
+  });
+  res.end('{"ok":true}');
   });
   upstream.on("upgrade", (req, socket) => {
     socket.on("error", () => {});
@@ -135,4 +139,132 @@ test("HTTP public origins outside loopback and non-origin URLs are rejected", ()
   for (const publicOrigin of ["http://example.org", "http://192.168.1.2:8080", "https://example.org/path", "https://user:password@example.org", "ftp://localhost"]) {
     assert.throws(() => createAccessGateway({ publicOrigin }), /public origin/);
   }
+});
+
+test("Google Health routes require verified owner identity and signed forwarding", async t => {
+  const f = await fixture(t);
+  const ownWebId = "https://pod.example/alice/profile/card#me";
+  const otherWebId = "https://pod.example/bob/profile/card#me";
+
+  const routes = [
+    ["POST", "authorize"],
+    ["GET", "status"],
+    ["POST", "disconnect"],
+    ["POST", "activate-import"],
+    ["POST", "provision"]
+  ];
+
+  for (const [method, endpoint] of routes) {
+    const base = `/sync-worker/participants/google-health/${endpoint}`;
+    const makeUrl = webId =>
+      method === "GET" ? `${base}?webId=${encodeURIComponent(webId)}` : base;
+
+    const request = (webId, authorized) => f.request(makeUrl(webId), {
+      method,
+      headers: {
+        ...(authorized ? { Authorization: "DPoP verified" } : {}),
+        "Content-Type": "application/json"
+      },
+      ...(method === "POST"
+        ? { body: JSON.stringify({ webId }) }
+        : {})
+    });
+
+    assert.equal((await request(ownWebId, false)).status, 401,
+      `${endpoint} must require authentication`);
+
+    assert.equal((await request(otherWebId, true)).status, 403,
+      `${endpoint} must reject another user's WebID`);
+
+    assert.equal((await request(ownWebId, true)).status, 200,
+      `${endpoint} must reach the Worker`);
+
+    const sent = f.forwarded.at(-1);
+
+    assert.equal(
+      sent.path,
+      method === "GET"
+        ? `/participants/google-health/${endpoint}?webId=${encodeURIComponent(ownWebId)}`
+        : `/participants/google-health/${endpoint}`
+    );
+
+    assert.ok(sent.headers["x-dataspace-signature"]);
+
+    const assertion = JSON.parse(
+      Buffer.from(sent.headers["x-dataspace-assertion"], "base64url")
+    );
+
+    assert.equal(assertion.webId, ownWebId);
+  }
+});
+
+test("Google OAuth cookie is forwarded only for successful authorize requests", async t => {
+  const validCookie =
+    "__Host-google-health-oauth=" + "A".repeat(43) +
+    "; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax";
+
+  const otherCookie = "unrelated=secret; Path=/; HttpOnly";
+
+  const webId = "https://pod.example/alice/profile/card#me";
+
+  async function check(subtest, options, endpoint, method, expectedCookie) {
+    await t.test(subtest, async t => {
+      const f = await fixture(t, options);
+
+      const response = await f.request(
+        `/sync-worker/participants/google-health/${endpoint}` +
+          (method === "GET" ? `?webId=${encodeURIComponent(webId)}` : ""),
+        {
+          method,
+          headers: {
+            Authorization: "DPoP verified",
+            "Content-Type": "application/json"
+          },
+          ...(method === "POST"
+            ? { body: JSON.stringify({ webId }) }
+            : {})
+        }
+      );
+
+      assert.equal(
+        response.headers.get("set-cookie"),
+        expectedCookie
+      );
+    });
+  }
+
+  await check(
+    "forwards the valid OAuth cookie on successful authorize",
+    { upstreamHeaders: { "Set-Cookie": [validCookie, otherCookie] } },
+    "authorize", "POST", validCookie
+  );
+
+  await check(
+    "does not forward unrelated cookies",
+    { upstreamHeaders: { "Set-Cookie": [otherCookie] } },
+    "authorize", "POST", null
+  );
+
+  await check(
+    "does not forward malformed OAuth cookies",
+    { upstreamHeaders: {
+      "Set-Cookie": [validCookie.replace("Max-Age=600", "Max-Age=3600")]
+    } },
+    "authorize", "POST", null
+  );
+
+  await check(
+    "does not forward cookies from status requests",
+    { upstreamHeaders: { "Set-Cookie": [validCookie] } },
+    "status", "GET", null
+  );
+
+  await check(
+    "does not forward cookies when authorization fails",
+    {
+      upstreamStatus: 400,
+      upstreamHeaders: { "Set-Cookie": [validCookie] }
+    },
+    "authorize", "POST", null
+  );
 });

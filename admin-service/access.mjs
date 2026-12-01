@@ -8,7 +8,7 @@ import { createAuthenticator } from "./auth.mjs";
 const COOKIE = "__Host-dataspace-workspace";
 const TTL = 8 * 60 * 60 * 1000;
 const workerPrefix = "/sync-worker";
-const participantPath = /^\/sync-worker\/participants(?:\/status|\/sync|\/seal|\/preview|\/imports|\/relocations)?(?:\?|$)/;
+const participantPath = /^\/sync-worker\/participants(?:\/(?:status|sync|seal|preview|imports|relocations)|\/google-health\/(?:authorize|status|disconnect|activate-import|provision))?(?:\?|$)/;
 const workspacePath = /^\/(node-red|plasma)(?:\/|$)/;
 const tokenHash = token => createHash("sha256").update(token).digest("hex");
 function cookie(req, name = COOKIE) {
@@ -104,6 +104,19 @@ export function createAccessGateway({ source, environment, keyFile, authenticate
     const outgoing = http.request(target, { method: req.method, headers, timeout: 60000 }, incoming => {
       const headers = { ...incoming.headers, "cache-control": "no-store" };
       delete headers["set-cookie"]; // Workspace apps cannot replace the gateway session.
+      // Forward only the Google Health OAuth cookie after a successful authorization.
+      if (req.method === "POST" &&
+          target.pathname === "/participants/google-health/authorize" &&
+          (incoming.statusCode || 500) >= 200 &&
+          (incoming.statusCode || 500) < 300) {
+        const setCookies = incoming.headers["set-cookie"] || [];
+        const allowed = setCookies.filter(value =>
+          /^__Host-google-health-oauth=[A-Za-z0-9_-]{43};\s*Path=\/;\s*Max-Age=600;\s*HttpOnly;\s*Secure;\s*SameSite=Lax$/i.test(value));
+
+        if (allowed.length === 1) {
+          headers["set-cookie"] = allowed;
+        }
+      }
       res.writeHead(incoming.statusCode || 502, headers);
       incoming.on("error", () => res.destroy()); incoming.pipe(res);
     });

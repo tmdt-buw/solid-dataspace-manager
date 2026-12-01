@@ -42,9 +42,10 @@ export function createSessionRecovery(session, {
   let snapshot = { expired: Boolean(pending), busy: false, error: '', issuer };
   const update = patch => { snapshot = { ...snapshot, ...patch }; for (const fn of listeners) fn(); };
   const rawFetch = session.fetch.bind(session), rawLogin = session.login.bind(session), rawLogout = session.logout.bind(session);
-  function expire() {
+  function expire(previousWebId) {
     if (disposed || explicitLogout || snapshot.busy || snapshot.expired) return;
-    const webId = lastWebId || (session.info?.isLoggedIn ? session.info.webId : '');
+    const webId = lastWebId || (session.info?.isLoggedIn ? session.info.webId : '') ||
+      (typeof previousWebId === 'string' ? previousWebId : '');
     if (!webId) return;
     issuer = issuer || validIssuer(resolveIssuer(webId));
     pending = { phase: 'expired', target: safeReturnTarget(location.href, location.origin), webId, issuer, createdAt: now() };

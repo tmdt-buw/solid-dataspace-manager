@@ -97,7 +97,9 @@ def site(profile):
     lines += ['  @legacyUrbanEmbed path /web/environmental-monitoring /web/environmental-monitoring/', '  redir @legacyUrbanEmbed /web/urban-data-explorer{?query} 308']
     lines += [f'  reverse_proxy /api/* {common}-semantic-data-catalog-backend:8000']
     if profile['public'].get('accessGateway'):
-        lines += [f'  reverse_proxy /access-api/* {common}-admin-api:3012',
+        lines += ['  @googleHealthCallback {', '    method GET', '    path /google-health/callback', '  }',
+                  f'  reverse_proxy @googleHealthCallback {common}-solid-data-connection-sync-worker:8080',
+                  f'  reverse_proxy /access-api/* {common}-admin-api:3012',
                   '  route /sync-worker* {',
                   '    @workerParticipants path /sync-worker/participants /sync-worker/participants/*',
                   '    handle @workerParticipants {', f'      reverse_proxy {common}-admin-api:3012', '    }',
@@ -144,6 +146,7 @@ def compile_config(directory, output):
         public['registries'] = profile_registries
         if profile.get('administration', {}).get('enabled'):
             public['administration'] = {'enabled': True, 'apiUrl': '/admin-api'}
+        public.setdefault('syncWorker', {})['connectionNamespace'] = 'test' if profile['environment'] == 'test' else ''
         runtime = output / 'runtime' / profile['id']
         runtime.mkdir(parents=True, exist_ok=True)
         (runtime / 'config.js').write_text('window.__APP_CONFIG__ = ' + json.dumps(public, ensure_ascii=False) + ';\n')
